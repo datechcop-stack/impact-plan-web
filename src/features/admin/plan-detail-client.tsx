@@ -86,6 +86,7 @@ export function AdminPlanDetailClient() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDeleteEntryId, setConfirmDeleteEntryId] = useState<string | null>(null);
 
   const planQuery = useQuery({
     queryKey: ["admin-plan", planId],
@@ -164,6 +165,20 @@ export function AdminPlanDetailClient() {
     },
     onError: (error) => {
       toast.error("Delete failed", error.message);
+    },
+  });
+
+  const deleteEntryMutation = useMutation({
+    mutationFn: (entryId: string) =>
+      apiFetch(`/admin/plans/${planId}/entries/${entryId}`, { method: "DELETE", json: {} }),
+    onSuccess: async () => {
+      toast.success("Project deleted", "It was removed from the plan. An archived copy is kept.");
+      setConfirmDeleteEntryId(null);
+      await queryClient.invalidateQueries({ queryKey: ["admin-plan", planId] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-plans"] });
+    },
+    onError: (error) => {
+      toast.error("Could not delete project", error.message);
     },
   });
 
@@ -358,7 +373,45 @@ export function AdminPlanDetailClient() {
                           key={entry.id}
                           className="border-t border-border pt-4 first:border-0 first:pt-0"
                         >
-                          <p className="font-semibold text-navy">{entry.title}</p>
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <p className="font-semibold text-navy">{entry.title}</p>
+                            {confirmDeleteEntryId === entry.id ? (
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                <span className="text-xs text-danger">
+                                  {component.entries.length === 1 && plan.status !== "DRAFT"
+                                    ? "This is the only project in this section, so the plan score can't be completed without it."
+                                    : "Removes the project, its self-assessment and PM review. An archived copy is kept."}
+                                </span>
+                                <Button
+                                  variant="danger"
+                                  size="sm"
+                                  loading={
+                                    deleteEntryMutation.isPending &&
+                                    deleteEntryMutation.variables === entry.id
+                                  }
+                                  loadingText="Deleting…"
+                                  onClick={() => deleteEntryMutation.mutate(entry.id)}
+                                >
+                                  Confirm delete
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setConfirmDeleteEntryId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            ) : (
+                              <Button
+                                variant="link"
+                                className="text-xs text-danger"
+                                onClick={() => setConfirmDeleteEntryId(entry.id)}
+                              >
+                                Delete project
+                              </Button>
+                            )}
+                          </div>
                           <EntryObjectivesView
                             className="mt-2"
                             compact
