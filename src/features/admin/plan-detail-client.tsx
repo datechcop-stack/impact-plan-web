@@ -87,6 +87,9 @@ export function AdminPlanDetailClient() {
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmDeleteEntryId, setConfirmDeleteEntryId] = useState<string | null>(null);
+  const [removingComponent, setRemovingComponent] = useState<ComponentType | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<ComponentType | "">("");
+  const [removeEntries, setRemoveEntries] = useState<"MOVE" | "DELETE">("MOVE");
 
   const planQuery = useQuery({
     queryKey: ["admin-plan", planId],
@@ -168,6 +171,34 @@ export function AdminPlanDetailClient() {
     },
   });
 
+  const removeComponentMutation = useMutation({
+    mutationFn: (input: {
+      type: ComponentType;
+      targetType: ComponentType;
+      entries: "MOVE" | "DELETE";
+    }) =>
+      apiFetch(`/admin/plans/${planId}/components/${input.type}/remove`, {
+        method: "POST",
+        json: { targetType: input.targetType, entries: input.entries },
+      }),
+    onSuccess: async (_data, input) => {
+      toast.success(
+        `${COMPONENT_META[input.type].label} removed`,
+        `Its weight moved to ${COMPONENT_META[input.targetType].label}.${
+          input.entries === "MOVE" ? " Its projects moved with their scores." : ""
+        }`,
+      );
+      setRemovingComponent(null);
+      setRemoveTarget("");
+      setRemoveEntries("MOVE");
+      await queryClient.invalidateQueries({ queryKey: ["admin-plan", planId] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-plans"] });
+    },
+    onError: (error) => {
+      toast.error("Could not remove section", error.message);
+    },
+  });
+
   const deleteEntryMutation = useMutation({
     mutationFn: (entryId: string) =>
       apiFetch(`/admin/plans/${planId}/entries/${entryId}`, { method: "DELETE", json: {} }),
@@ -218,6 +249,7 @@ export function AdminPlanDetailClient() {
 
   const plan = planQuery.data;
   const adminUnlocked = Boolean(plan.adminUnlocked);
+  const activeComponents = plan.components.filter((component) => component.enabled);
   const isUnlocked =
     plan.status === "UNLOCKED" || plan.status === "PARTLY_UNLOCKED" || adminUnlocked;
   const canLock = plan.status === "DRAFT" || isUnlocked;
@@ -356,8 +388,99 @@ export function AdminPlanDetailClient() {
                     <div className="flex items-center gap-2 text-xs text-muted">
                       <span>{component.weight}%</span>
                       <Badge variant={meta.badge}>{component.lockState}</Badge>
+                      {activeComponents.length > 1 && removingComponent !== component.type ? (
+                        <Button
+                          variant="link"
+                          className="text-xs text-danger"
+                          onClick={() => {
+                            setRemovingComponent(component.type);
+                            setRemoveTarget(
+                              activeComponents.find((c) => c.type !== component.type)?.type ?? "",
+                            );
+                            setRemoveEntries("MOVE");
+                          }}
+                        >
+                          Remove section
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
+                  {removingComponent === component.type ? (
+                    <div className="mt-3 space-y-3 rounded-lg border border-danger/30 bg-danger-soft p-3 text-sm">
+                      <p className="font-semibold text-navy">Remove {meta.label} from this plan</p>
+                      <label className="block">
+                        <span className="text-xs font-semibold text-muted">
+                          Move its {component.weight}% weight to
+                        </span>
+                        <select
+                          className="mt-1 h-10 w-full rounded-lg border border-border bg-white px-3 text-sm"
+                          value={removeTarget}
+                          onChange={(event) => setRemoveTarget(event.target.value as ComponentType)}
+                        >
+                          {activeComponents
+                            .filter((c) => c.type !== component.type)
+                            .map((c) => (
+                              <option key={c.type} value={c.type}>
+                                {COMPONENT_META[c.type].label} ({c.weight}% →{" "}
+                                {c.weight + component.weight}%)
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      {component.entries.length > 0 ? (
+                        <fieldset className="space-y-1">
+                          <legend className="text-xs font-semibold text-muted">
+                            Its {component.entries.length}{" "}
+                            {component.entries.length === 1 ? "project" : "projects"}
+                          </legend>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name={`remove-entries-${component.type}`}
+                              checked={removeEntries === "MOVE"}
+                              onChange={() => setRemoveEntries("MOVE")}
+                            />
+                            Move to the same section, keeping self-assessments and PM scores
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name={`remove-entries-${component.type}`}
+                              checked={removeEntries === "DELETE"}
+                              onChange={() => setRemoveEntries("DELETE")}
+                            />
+                            Delete them (an archived copy is kept)
+                          </label>
+                        </fieldset>
+                      ) : null}
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={!removeTarget}
+                          loading={removeComponentMutation.isPending}
+                          loadingText="Removing…"
+                          onClick={() =>
+                            removeTarget &&
+                            removeComponentMutation.mutate({
+                              type: component.type,
+                              targetType: removeTarget,
+                              entries: removeEntries,
+                            })
+                          }
+                        >
+                          Remove section
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setRemovingComponent(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                   {component.entries.length === 0 ? (
                     <StateView
                       className="mt-3"
