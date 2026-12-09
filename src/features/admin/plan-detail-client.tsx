@@ -213,6 +213,15 @@ export function AdminPlanDetailClient() {
     },
   });
 
+  const downloadPdfMutation = useMutation({
+    mutationFn: async (data: AdminPlanDetail) => {
+      const { downloadPlanPdf } = await import("@/features/admin/plan-pdf");
+      return downloadPlanPdf(data);
+    },
+    onSuccess: (filename) => toast.success("PDF ready", `Downloaded ${filename}`),
+    onError: (error) => toast.error("Could not create PDF", error.message),
+  });
+
   const reassignManagerMutation = useMutation({
     mutationFn: ({ entryId, managerId }: { entryId: string; managerId: string }) =>
       apiFetch(`/admin/plans/${planId}/entries/${entryId}/manager`, {
@@ -274,6 +283,14 @@ export function AdminPlanDetailClient() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => downloadPdfMutation.mutate(plan)}
+            loading={downloadPdfMutation.isPending}
+            loadingText="Preparing PDF…"
+          >
+            Download PDF
+          </Button>
           {canLock ? (
             <Button
               onClick={() => lockMutation.mutate()}
@@ -613,41 +630,52 @@ export function AdminPlanDetailClient() {
                 </Card>
               );
             })}
+
+          <Card>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <CardTitle>Leadership team snapshot</CardTitle>
+                <p className="mt-1 text-xs text-muted">
+                  Use this when presenting year-end results to LT. It is also in the PDF.
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs font-semibold uppercase text-muted">Impact plan score</p>
+                <p className="mt-1 text-3xl font-extrabold text-navy">
+                  {plan.finalScore != null ? `${plan.finalScore}%` : "Not finalized"}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 grid gap-5 border-t border-border pt-4 md:grid-cols-3">
+              <div>
+                <FieldHeading>Line manager comment</FieldHeading>
+                <FormattedText
+                  className="mt-1 text-navy"
+                  text={plan.lineManagerComment}
+                  fallback="Not added yet."
+                />
+              </div>
+              <div>
+                <FieldHeading>Recommendation</FieldHeading>
+                <FormattedText
+                  className="mt-1 text-navy"
+                  text={plan.recommendation}
+                  fallback="None."
+                />
+              </div>
+              <div>
+                <FieldHeading>Employee feedback</FieldHeading>
+                <FormattedText
+                  className="mt-1 text-navy"
+                  text={plan.employeeFeedbackAt ? plan.employeeFeedback : null}
+                  fallback="Not submitted."
+                />
+              </div>
+            </div>
+          </Card>
         </div>
 
         <div className="space-y-4">
-          <Card>
-            <CardTitle>Leadership team snapshot</CardTitle>
-            <p className="mt-1 text-xs text-muted">
-              Use this block when presenting year-end results to LT.
-            </p>
-            <dl className="mt-4 space-y-3 text-sm">
-              <div>
-                <dt className="text-xs font-semibold uppercase text-muted">Impact plan score</dt>
-                <dd className="mt-1 text-2xl font-extrabold text-navy">
-                  {plan.finalScore != null ? `${plan.finalScore}%` : "Not finalized"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase text-muted">Line manager comment</dt>
-                <dd className="mt-1 text-navy">
-                  <FormattedText text={plan.lineManagerComment} />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase text-muted">Recommendation</dt>
-                <dd className="mt-1 text-navy">
-                  <FormattedText text={plan.recommendation} />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase text-muted">Employee feedback</dt>
-                <dd className="mt-1 text-navy">
-                  {plan.employeeFeedbackAt ? plan.employeeFeedback : "Not submitted"}
-                </dd>
-              </div>
-            </dl>
-          </Card>
           <Card>
             <CardTitle>Summary</CardTitle>
             <dl className="mt-3 space-y-2 text-sm">
@@ -680,12 +708,6 @@ export function AdminPlanDetailClient() {
                 </dd>
               </div>
             </dl>
-            {plan.lineManagerComment ? (
-              <FormattedText
-                className="mt-4 border-t border-border pt-3 text-muted"
-                text={plan.lineManagerComment}
-              />
-            ) : null}
           </Card>
 
           <Card>
